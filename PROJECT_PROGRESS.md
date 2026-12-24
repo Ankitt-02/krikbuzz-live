@@ -1,0 +1,83 @@
+# Krikbuzz Live — Project Progress
+
+## Subtask 1 — Backend Foundation and Infrastructure (Day 1)
+- [x] Repository inspected.
+- [x] Architecture established.
+- [x] React frontend initialized.
+- [x] Express backend initialized.
+- [x] TypeScript configured.
+- [x] Supabase connected.
+- [x] Database migrations created.
+- [x] Database constraints implemented.
+- [x] Signup endpoint works.
+- [x] Login endpoint works.
+- [x] JWT authentication works.
+- [x] Fan/admin roles enforced.
+- [x] Health endpoint verified.
+- [x] Match endpoint implemented.
+- [x] Ball history endpoint implemented.
+- [x] Demo match created.
+- [x] Ball simulator implemented.
+- [x] Simulator runs continuously.
+- [x] Ball generated at least every three seconds.
+- [x] Sequence numbers persist.
+- [x] Scoreboard calculations verified.
+- [x] WebSocket endpoint implemented.
+- [x] Reconnection replay implemented.
+- [x] Replay/live race condition addressed.
+- [x] Backend tests pass.
+
+## Subtask 2 — Frontend and AI Integration (Day 2)
+- [x] Design system implemented.
+- [x] Responsive frontend completed.
+- [x] Match header implemented.
+- [x] Live scoreboard connected.
+- [x] Batting statistics implemented.
+- [x] Bowling statistics implemented.
+- [x] Ball feed connected.
+- [x] WebSocket connection implemented.
+- [x] Automatic reconnection implemented.
+- [x] Missed-ball recovery implemented.
+- [x] AI commentary implemented.
+- [x] Commentary does not block live delivery.
+- [x] Prediction interface implemented.
+- [x] Prediction submission works.
+- [x] Prediction locking works.
+- [x] Prediction scoring works.
+- [x] Leaderboard works.
+- [x] Fan chat implemented.
+- [x] Chat rate limiting works.
+- [x] AI moderation works.
+- [x] Ask the Match implemented.
+- [x] Grounded-answer validation works.
+- [x] Unsupported questions refused.
+- [x] Loading states implemented.
+- [x] Error states implemented.
+- [x] Accessibility basics implemented.
+
+## Subtask 3 — Testing, Production Hardening and Deployment (Day 3)
+- [x] API contract tests pass.
+- [x] Authentication tests pass.
+- [x] Authorization tests pass.
+- [x] Prediction tests pass.
+- [x] Prediction concurrency tests pass.
+- [x] Chat rate-limit tests pass.
+- [x] AI moderation tests pass.
+- [x] AI grounding tests pass.
+- [x] WebSocket replay tests pass.
+- [x] 50-client test completed.
+- [x] Security review completed.
+- [x] Frontend production build passes.
+- [x] Backend production build passes.
+- [ ] Environment variables configured in production hosts.
+- [x] Supabase production connection verified.
+- [ ] Frontend deployed (Vercel).
+- [ ] Backend deployed (Render).
+- [ ] WebSocket works in production.
+- [ ] Demo match runs publicly.
+- [ ] Production health endpoint verified.
+- [ ] Public frontend verified.
+- [x] README completed.
+- [x] Architecture documented.
+- [x] Deployment instructions documented.
+- [x] Known limitations documented.
