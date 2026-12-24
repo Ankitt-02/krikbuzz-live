@@ -215,16 +215,23 @@ export async function getBallsSince(matchId: string, sinceSeq: number): Promise<
 
   if (allBalls.length === 0) return [];
 
-  const { data: commentaryRows } = await getSupabase()
-    .from('commentary')
-    .select('seq, text')
-    .eq('match_id', matchId)
-    .gt('seq', sinceSeq)
-    .order('seq', { ascending: true });
-
   const commentaryMap = new Map<number, string>();
-  for (const row of commentaryRows ?? []) {
-    commentaryMap.set(row.seq as number, row.text as string);
+  let commCursor = sinceSeq;
+  while (true) {
+    const { data: commentaryRows, error: commErr } = await getSupabase()
+      .from('commentary')
+      .select('seq, text')
+      .eq('match_id', matchId)
+      .gt('seq', commCursor)
+      .order('seq', { ascending: true })
+      .limit(pageSize);
+
+    if (commErr || !commentaryRows || commentaryRows.length === 0) break;
+    for (const row of commentaryRows) {
+      commentaryMap.set(row.seq as number, row.text as string);
+    }
+    if (commentaryRows.length < pageSize) break;
+    commCursor = commentaryRows[commentaryRows.length - 1].seq as number;
   }
 
   return allBalls.map((ball) => ({

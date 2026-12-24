@@ -30,7 +30,14 @@ let cachedEnv: EnvConfig | null = null;
 
 export function getEnv(): EnvConfig {
   if (!cachedEnv) {
-    cachedEnv = envSchema.parse(process.env);
+    const parsed = envSchema.parse(process.env);
+    if (
+      parsed.NODE_ENV === 'production' &&
+      (!process.env.JWT_SECRET || parsed.JWT_SECRET === 'dev-only-jwt-secret-change-in-production')
+    ) {
+      throw new Error('JWT_SECRET must be explicitly configured in production');
+    }
+    cachedEnv = parsed;
   }
   return cachedEnv;
 }

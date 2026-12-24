@@ -33,6 +33,12 @@ export function useMatchRealtime({ matchId, token }: UseMatchRealtimeOptions) {
   const reconnectTimerRef = useRef<number | null>(null);
   const retryAttemptRef = useRef<number>(0);
   const unmountedRef = useRef<boolean>(false);
+  const tokenRef = useRef<string | null>(token);
+  const refreshPredictionsRef = useRef<() => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    tokenRef.current = token;
+  }, [token]);
 
   const refreshScoreboard = useCallback(async () => {
     try {
@@ -111,6 +117,7 @@ export function useMatchRealtime({ matchId, token }: UseMatchRealtimeOptions) {
   }, [matchId, refreshScoreboard, refreshLeaderboard, refreshChat]);
 
   useEffect(() => {
+    refreshPredictionsRef.current = refreshPredictions;
     void refreshPredictions();
   }, [refreshPredictions]);
 
@@ -124,7 +131,7 @@ export function useMatchRealtime({ matchId, token }: UseMatchRealtimeOptions) {
       const isRetry = retryAttemptRef.current > 0;
       setConnectionState(isRetry ? 'reconnecting' : 'connecting');
 
-      const ws = new WebSocket(buildWsUrl(matchId, lastSeqRef.current, token));
+      const ws = new WebSocket(buildWsUrl(matchId, lastSeqRef.current, tokenRef.current));
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -175,13 +182,13 @@ export function useMatchRealtime({ matchId, token }: UseMatchRealtimeOptions) {
 
         if (msg.type === 'prediction_scored') {
           void refreshLeaderboard();
-          void refreshPredictions();
+          void refreshPredictionsRef.current();
           return;
         }
 
         if (msg.type === 'cycle_reset' || msg.type === 'summary') {
           void refreshScoreboard();
-          void refreshPredictions();
+          void refreshPredictionsRef.current();
           return;
         }
       };
@@ -213,7 +220,7 @@ export function useMatchRealtime({ matchId, token }: UseMatchRealtimeOptions) {
         wsRef.current = null;
       }
     };
-  }, [matchId, token, refreshScoreboard, refreshLeaderboard, refreshPredictions]);
+  }, [matchId, refreshScoreboard, refreshLeaderboard]);
 
   return {
     scoreboard,

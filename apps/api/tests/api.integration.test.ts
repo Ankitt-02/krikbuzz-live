@@ -167,4 +167,27 @@ describe.skipIf(!hasSupabase)('API contract & Supabase integration', () => {
     expect(res.status).toBe(200);
     expect(res.body.answer).toBe('The current match data cannot answer that question.');
   });
+
+  it('returns HTTP 400 on malformed JSON bodies instead of 500', async () => {
+    const res = await request(app)
+      .post('/api/auth/login')
+      .set('Content-Type', 'application/json')
+      .send('{"email": invalid}');
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_JSON');
+  });
+
+  it('rejects late predictions for an already started over', async () => {
+    const matchRes = await request(app).get('/api/matches/demo');
+    const innings = matchRes.body.match.current_innings as number;
+    const nextOpen = matchRes.body.nextOpenOver as number | null;
+    if (nextOpen !== null && nextOpen > 1) {
+      const late = await request(app)
+        .post('/api/matches/demo/predictions')
+        .set('Authorization', `Bearer ${fanToken}`)
+        .send({ innings, over: nextOpen - 1, bucket: '6-10' });
+      expect(late.status).toBe(409);
+      expect(late.body.code).toBe('PREDICTION_LOCKED');
+    }
+  });
 });

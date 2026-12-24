@@ -23,11 +23,18 @@ const SEVERE_ABUSE_PATTERNS: RegExp[] = [
   /\b(scum|trash)\s+(?:go back to your country)\b/i,
 ];
 
+let cachedClient: { apiKey: string; genAI: GoogleGenerativeAI } | null = null;
+
 function getGeminiModel() {
   const env = getEnv();
   if (!env.GEMINI_API_KEY) return null;
-  const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
-  return genAI.getGenerativeModel({ model: env.GEMINI_MODEL });
+  if (!cachedClient || cachedClient.apiKey !== env.GEMINI_API_KEY) {
+    cachedClient = {
+      apiKey: env.GEMINI_API_KEY,
+      genAI: new GoogleGenerativeAI(env.GEMINI_API_KEY),
+    };
+  }
+  return cachedClient.genAI.getGenerativeModel({ model: env.GEMINI_MODEL });
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {

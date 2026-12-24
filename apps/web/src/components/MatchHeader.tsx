@@ -12,26 +12,22 @@ interface MatchHeaderProps {
 
 const CONNECTION_META: Record<
   ConnectionState,
-  { label: string; dotClass: string; pillClass: string }
+  { label: string; pillClass: string }
 > = {
   live: {
     label: 'LIVE',
-    dotClass: 'bg-turf-400 animate-pulse',
     pillClass: 'border-turf-700/80 bg-turf-900/60 text-turf-400',
   },
   connecting: {
     label: 'CONNECTING',
-    dotClass: 'bg-amber-400 animate-pulse',
     pillClass: 'border-amber-700/60 bg-amber-950/50 text-amber-300',
   },
   reconnecting: {
     label: 'RECONNECTING',
-    dotClass: 'bg-amber-400 animate-spin',
     pillClass: 'border-amber-700/60 bg-amber-950/50 text-amber-300',
   },
   offline: {
     label: 'OFFLINE',
-    dotClass: 'bg-red-500',
     pillClass: 'border-red-800/70 bg-red-950/50 text-red-300',
   },
 };

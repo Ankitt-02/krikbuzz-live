@@ -156,4 +156,69 @@ describe('MatchWebSocketHub reliability & concurrency', () => {
     }
     sockets.forEach((ws) => ws.close());
   });
+
+  it('rejects invalid matchId, negative since, and missing matches with close code 1008', async () => {
+    server = http.createServer();
+    hub = new MatchWebSocketHub(server, {
+      matchExists: async (id) => id === 'demo',
+      getBallsSince: async () => [],
+    });
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as { port: number }).port;
+
+    const expectCloseCode = (url: string) =>
+      new Promise<number>((resolve) => {
+        const ws = new WebSocket(url);
+        ws.once('close', (code) => resolve(code));
+      });
+
+    expect(await expectCloseCode(`ws://127.0.0.1:${port}/ws`)).toBe(1008);
+    expect(await expectCloseCode(`ws://127.0.0.1:${port}/ws?matchId=demo&since=-5`)).toBe(1008);
+    expect(await expectCloseCode(`ws://127.0.0.1:${port}/ws?matchId=unknown&since=0`)).toBe(1008);
+  });
+
+  it('delivers async commentary and chat events without affecting ball sequencing', async () => {
+    server = http.createServer();
+    hub = new MatchWebSocketHub(server, {
+      matchExists: async () => true,
+      getBallsSince: async () => [],
+    });
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as { port: number }).port;
+
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?matchId=demo&since=0`);
+    const events: WsMessage[] = [];
+    const done = new Promise<void>((resolve) => {
+      ws.on('message', (raw) => {
+        events.push(JSON.parse(String(raw)) as WsMessage);
+        if (events.length === 3) resolve();
+      });
+    });
+
+    await new Promise<void>((resolve) => ws.once('open', resolve));
+    await new Promise((r) => setTimeout(r, 50));
+
+    hub.broadcastBall('demo', makeBall(1));
+    hub.broadcastEvent('demo', {
+      type: 'commentary',
+      seq: 1,
+      data: { match_id: 'demo', ball_id: 'ball-1', seq: 1, text: 'Great shot!', provider: 'fallback' },
+    });
+    hub.broadcastEvent('demo', {
+      type: 'chat',
+      data: {
+        id: 'c1',
+        match_id: 'demo',
+        user_id: 'u1',
+        user_name: 'Fan',
+        text: 'Nice four!',
+        moderation_status: 'approved',
+        created_at: new Date().toISOString(),
+      },
+    });
+
+    await done;
+    expect(events.map((e) => e.type)).toEqual(['ball', 'commentary', 'chat']);
+    ws.close();
+  });
 });

@@ -9,6 +9,9 @@ export class SlidingWindowRateLimiter {
   }
 
   check(key: string, now = Date.now()): { allowed: boolean; retryAfterSeconds: number } {
+    if (this.buckets.size > 500) {
+      this.prune(now);
+    }
     const cutoff = now - this.windowMs;
     const timestamps = (this.buckets.get(key) ?? []).filter((t) => t > cutoff);
 
