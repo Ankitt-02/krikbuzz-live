@@ -23,20 +23,28 @@ This prevents both missed deliveries and duplicates during reconnection.
 - Combined with `UNIQUE (match_id, cycle_number, user_id, innings, over_number)`, duplicate submissions and late submissions are impossible even under concurrent requests.
 - `commit_ball(...)` atomically increments `last_seq`, inserts the delivery, updates `innings`, and when the 6th legal delivery completes an over (or the innings ends), scores all pending predictions for that over into `prediction_results` (10 exact, 3 adjacent, 0 non-adjacent).
 
-## Non-Blocking AI Commentary
+## Non-Blocking Selective AI Commentary
 Delivery execution sequence:
 1. Commit ball atomically to PostgreSQL (`commit_ball` RPC).
-2. Broadcast `{ type: "ball", seq, data }` immediately over WebSockets.
-3. Trigger `generateBallCommentary(ball)` asynchronously with a 6s timeout and only structured delivery fields.
-4. Persist commentary and broadcast `{ type: "commentary", seq, data }` separately.
+2. Broadcast `{ type: "ball", seq, data }` immediately over WebSockets (and publish over Redis pub/sub when `REDIS_URL` is configured).
+3. Trigger `generateBallCommentary(ball, { hasActiveViewers })` asynchronously with a 6s `AbortController` timeout and only structured delivery fields.
+4. By default (`GEMINI_COMMENTARY_MODE=selective`), only wickets, sixes, fours, and no-balls invoke Gemini with a `12s` per-match cooldown (`4s` wicket bypass floor) and an active-viewer gate (`wsHub.getClientCount > 0`); cooldown slots are reserved synchronously before async calls. Routine or throttled deliveries persist varied deterministic templates (`provider: 'fallback'`) immediately without touching the Gemini circuit breaker.
+5. Persist commentary and broadcast `{ type: "commentary", seq, data }` separately.
 
-Gemini outages or latency never block the live match feed.
+Gemini outages, quota exhaustion (`429`), or latency never block the live match feed.
+
+## Multi-Instance WebSocket Scaling (G1)
+`apps/api/src/ws/pubsub.ts` abstracts pub/sub behind `MatchPubSubAdapter`:
+- When `REDIS_URL` is set, `createRedisPubSubAdapter()` uses `ioredis` pub/sub connections so balls and events committed on one backend instance fan out to clients connected to every peer instance. Each envelope carries `originId` to avoid self-duplication, and local delivery still enforces `ball.seq > client.lastSentSeq`.
+- When `REDIS_URL` is unset, `MatchWebSocketHub` runs cleanly in single-instance mode.
+- Replay requests with `since=0` scope to the active `cycle_number` so long-running looping demo matches never stall scanning older cycles; `since > 0` replays strictly in ascending `seq` order.
 
 ## Grounded Ask the Match
-1. Identify supported query intent (top scorer, batter stats, bowler stats, CRR/RRR, wickets, last over, previous ball, current score).
+1. Identify supported query intent (top scorer, batter stats, bowler stats, CRR/RRR, wickets, last over, previous ball, current score, match result).
 2. Compute verified facts directly from PostgreSQL match state.
-3. Use deterministic answers for exact arithmetic questions; when Gemini phrases a response, validate every numeric token against the verified facts JSON (`areNumbersGrounded`).
-4. If an LLM response introduces an unsupported number or the question is out of scope, return the deterministic answer or explicitly refuse with `"The current match data cannot answer that question."`
+3. Rate-limit requests (`15/60s` per user/IP) before calling Gemini.
+4. Use deterministic answers for exact arithmetic questions; when Gemini phrases a response, validate every numeric token, entity, team, dismissal, and match-result claim against the verified facts JSON (`validateAnswerGrounding`).
+5. If an LLM response fails validation or the question is out of scope, return the deterministic answer or explicitly refuse with `"The current match data cannot answer that question."`
 
 ## Scaling to 100,000 Concurrent Fans
 To scale beyond a single Node.js instance:

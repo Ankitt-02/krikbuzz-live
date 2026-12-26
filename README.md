@@ -46,7 +46,9 @@ krikbuzz-live/
 
 ### 1. Prerequisites
 - Node.js >= 20
-- Supabase project with `supabase/migrations/20261224000001_initial_schema.sql` applied
+- Supabase project with both migrations applied:
+  1. `supabase/migrations/20261224000001_initial_schema.sql`
+  2. `supabase/migrations/20261224000002_service_role_grants.sql`
 
 ### 2. Install dependencies
 ```bash
@@ -87,7 +89,10 @@ npm run build
 | `ADMIN_EMAIL` | No | Server-side admin account email to bootstrap |
 | `ADMIN_PASSWORD` | No | Server-side admin account password to bootstrap |
 | `GEMINI_API_KEY` | No | Gemini API key (server-side only; safe fallback if omitted) |
-| `GEMINI_MODEL` | No | Gemini model name (default `gemini-2.0-flash`) |
+| `GEMINI_MODEL` | No | Gemini model name (default `gemini-3.1-flash-lite`) |
+| `GEMINI_COMMENTARY_MODE` | No | Commentary generation mode: `selective` \| `all` \| `off` (default `selective`) |
+| `GEMINI_COMMENTARY_MIN_INTERVAL_MS` | No | Minimum ms between non-wicket Gemini commentary calls per match (default `12000`; wickets use a `4000` ms floor) |
+| `REDIS_URL` | No | Optional Redis connection URL enabling multi-instance WebSocket pub/sub fan-out (G1) |
 | `SIMULATOR_ENABLED` | No | Start demo simulator on boot (default `true`) |
 | `SIMULATOR_INTERVAL_MS` | No | Milliseconds between deliveries (default `2500`, max `3000`) |
 
@@ -97,12 +102,21 @@ npm run build
 | `VITE_API_URL` | Yes (prod) | Public backend HTTPS URL |
 | `VITE_WS_URL` | No | Optional explicit WSS URL (derived from `VITE_API_URL` if unset) |
 
+## Optional & Bonus Features Implemented
+- **G1 — Multi-instance WebSocket hub**: Set `REDIS_URL` to enable `ioredis` pub/sub fan-out across backend replicas (`apps/api/src/ws/pubsub.ts`). Runs cleanly in single-instance mode when omitted.
+- **G2 — AI innings summary**: Automatically generates 3 grounded highlights when each innings finishes, persisted to PostgreSQL and pushed over WebSocket with `AI` / `Fallback` provider labeling.
+- **Bonus — Offline PWA scorecard**: Web app manifest (`manifest.json`), service worker (`sw.js`), and cached latest scorecard snapshot in `localStorage` with an offline banner when disconnected.
+- **Bonus — Wicket notifications**: Opt-in browser Notification API bell toggle in the header that alerts on live wickets.
+- **Bonus — Voice "Ask the Match"**: Microphone button using the Web Speech API (`SpeechRecognition`) with graceful unsupported-browser fallback.
+
 ## Deployment
-- **Database**: Apply `supabase/migrations/20261224000001_initial_schema.sql` to Supabase PostgreSQL.
+- **Database**: Apply `supabase/migrations/20261224000001_initial_schema.sql` and `supabase/migrations/20261224000002_service_role_grants.sql` to Supabase PostgreSQL.
 - **Backend (Render)**: Deploy using the root `render.yaml` Blueprint (builds `apps/api/Dockerfile`, exposes `/api/health` and `/ws`). Configure secret env vars in Render Dashboard.
 - **Frontend (Vercel)**: Deploy `apps/web` with `VITE_API_URL` and `VITE_WS_URL` pointing to the Render service.
 
 ## Known Limitations
-- Chat rate limiting is stored in memory per backend instance; multi-instance horizontal scaling requires a shared store (e.g., Redis).
-- When `GEMINI_API_KEY` is omitted, commentary uses varied deterministic cricket templates, moderation enforces strict abuse/slur heuristics, and Ask the Match uses deterministic DB-grounded answers.
-- Render's free tier may sleep after inactivity; ping `/api/health` or use a paid always-on instance for uninterrupted 24/7 demo simulation.
+- Chat and Ask rate limiting are stored in memory per backend instance; multi-instance horizontal scaling requires a shared store (e.g., Redis) in addition to `REDIS_URL` pub/sub.
+- In default `GEMINI_COMMENTARY_MODE=selective`, Gemini commentary runs on wickets, sixes, fours, and no-balls with a `12s` per-match cooldown (`4s` wicket minimum) and an active-viewer gate (`wsHub.getClientCount > 0`) to preserve free-tier quota; routine balls use varied deterministic templates (`fallback`). Set `GEMINI_COMMENTARY_MODE=all` and `GEMINI_COMMENTARY_MIN_INTERVAL_MS=0` for every-ball LLM commentary on higher-quota keys.
+- When `GEMINI_API_KEY` is omitted or quota-exhausted (`429`), the centralized circuit breaker opens cleanly and switches commentary to deterministic templates, moderation to deterministic abuse heuristics, and Ask the Match to deterministic DB-grounded answers.
+- `GET /api/matches/:id/balls?since=0` and `/ws?since=0` scope to the current `cycle_number` so long-running looping demo matches return quickly instead of scanning tens of thousands of historical rows; `since > 0` replays missed balls strictly in ascending `seq` order.
+- Render's free tier may sleep after inactivity; ping `/api/health` or use an always-on instance for uninterrupted 24/7 demo simulation.

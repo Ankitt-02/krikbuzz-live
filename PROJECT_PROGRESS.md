@@ -35,6 +35,27 @@
 - [x] Batting statistics implemented.
 - [x] Bowling statistics implemented.
 - [x] Ball feed connected.
+- [x] Scoreboard/live-feed synchronous reconciliation & stale-HTTP guard (Fix 01 verified in browser across #377–#379).
+- [x] Authoritative active batting pair & next-striker indicator with 4s/6s/SR (Fix 02 verified across #515–#518).
+- [x] Single-source-of-truth wide strike rotation & persistent free-hit rules (Fix 03A verified, 50/50 tests pass).
+- [x] Player-specific batting/bowling profiles & seeded 1,000-over statistical validation (Fix 03B verified, 57/57 tests pass).
+- [x] Match-context-aware delivery simulation: phases, chase pressure, wickets in hand (Fix 03C verified, 63/63 tests pass).
+- [x] Tactical T20 bowling rotation: max 4 overs, no consecutive overs, phase preferences, restart-safe (Fix 03D verified, 69/69 tests pass).
+- [x] Realistic bowling attack depth: 7 existing-squad bowlers per team with specialist/all-rounder/part-time roles & 20-seed validation (Fix 03E verified).
+- [x] Complete T20 match lifecycle: innings_break, match results, restart-safe persisted cooldown, atomic cycle transition & monotonic seq (Fix 03F verified, 78/78 tests pass).
+- [x] Broadcast header (DEMO badge), scoreboard band (short codes, phase, FREE HIT, innings break, compact crease/economy strip), and zero-clip 5-tab mobile nav (Fix 04B verified at 360/375/390/430/1440px).
+- [x] Over-summary dividers, outcome accents, cleaned commentary prefixes, honest AI/Fallback provider badges, and transient loading state (Fix 04C verified at 1440px & 390px, 84/84 tests pass).
+- [x] Secondary match-centre panels polished: Prediction over-range/locked/signed-out states, Leaderboard states, responsive Fan Chat with smart scroll & honest moderation label, Ask grounding/error distinction, Scorecard active striker & contained mobile scroll (Fix 04D verified, 87/87 tests pass).
+- [x] Live Fan Chat redesign: persistent desktop right rail showing Predictions + Leaderboard + Fan Chat simultaneously (toggle removed), dedicated full-height mobile Chat destination with single safe-area bottom nav bar, exact mobile/tablet header-to-nav bounds, non-truncating signed-in mobile header, smart auto-scroll & pinned composer (Fix 04E verified at 1440/1280/1024/768/430/390/375/360px).
+- [x] Desktop chat composer viewport visibility: viewport-locked split shell (`lg:h-[calc(100dvh-57px)]`) starting right engagement rail at `y=57px` alongside independently scrollable scoreboard/commentary column; Predictions + Leaderboard + Fan Chat + clickable composer verified visible at `scrollY===0` across 1024×696, 1024×700, 1024×768, 1280×720, 1280×800, 1440×900, and mobile 360/390/430px (Fix 04E.1 verified).
+- [x] Gemini client resilience: centralized config, per-operation `maxOutputTokens` & JSON response mode, `AbortController` timeout/cancellation (avoiding SDK timer leak), shared `CLOSED`/`OPEN`/`HALF_OPEN` circuit breaker, redacted structured logs, strict JSON validation preventing invalid moderation approval, 15 mocked tests + 1 skipped optional live test (Fix 05B verified, 102 passed / 1 skipped).
+- [x] Hybrid fan chat moderation: NFKC/leetspeak/obfuscation normalization, token-safe deterministic hard-block rules (`shit`, `plays shit`, `sh1t`, `f*ck`, `s.h.i.t`, hate speech, threats, harassment, prompt injection) while preserving cricket banter, delimiter-isolated Gemini structured JSON contextual moderation with strict schema+consistency validation, privacy-safe structured logging, optional live test, and API/WS tests verifying 422/429/no-persist (Fix 05C verified, 115 passed / 2 skipped).
+- [x] Ask the Match hardening: per-user/per-IP `15/60s` rate limiting (`optionalAuth`, `Retry-After`, expired-entry pruning before Gemini), `pluralize()` grammar fix, match-result intent handling, unambiguous player entity resolution, strict entity/team/result/dismissal grounding without `Math.trunc()`, mocked grounding tests + optional live test (Fix 05D verified, 121 passed / 3 skipped).
+- [x] Complete innings scorecard, run-chase summary & active striker cricket bat icon: dual innings ordered ascending with strict `cycle_number` filtering, `buildChaseSummary()` using `legalBalls` (live chase, innings break, completed result, `MATCH TIED`), inline SVG cricket bat icon on authoritative `currentStriker` only (Fix 04F verified at 1440×900, 1280×800, 390×844 across live Innings 1 → Innings 2 transition & refresh, 124 passed / 3 skipped).
+- [x] Eliminated desktop empty scroll void: fixed `sr-only` containing-block escape in `BallFeed.tsx` (`relative` on delivery `<li>`) and added `lg:relative lg:overscroll-contain` on the desktop scroll container in `App.tsx`, eliminating the ~3,600px document scroll overflow across 1440×900, 1280×800, 1280×720, 1024×768, and 1024×696 (25px bottom spacing, zero mobile regression, 124 passed / 3 skipped).
+- [x] AI commentary quality & full AI verification: varied deterministic fallback templates across all 11 delivery outcomes, strict single-line/plain-text/length/grounding/outcome `validateCommentaryOutput()` rejecting invalid Gemini output, commentary deduplication & failure-isolation tests, and 3 skipped opt-in live Gemini tests (Fix 05E verified, 128 passed / 3 skipped).
+- [x] Zod security advisory remediation (`GHSA-mrhx-c7xc-m3w5`): upgraded `zod` from `3.25.76` to `4.6.7` in `apps/api/package.json` and `packages/shared/package.json` (zero app-code changes required); `npm audit --omit=dev` now reports `0` vulnerabilities (Fix 06 verified, 128 passed / 3 skipped).
+- [x] Development toolchain security remediation (`GHSA-82fw-gwwq-j7x9`, `GHSA-qxg6-89mg-rqv8`, `GHSA-5gmw-xhrv-c9v3`, `GHSA-85c8-ppgw-ccpr`): upgraded `vitest` from `3.2.7` to `4.1.12` in `apps/api/package.json` (removing `tinypool`, updating `@vitest/mocker` to `4.1.12`, zero config/app changes); both `npm audit` and `npm audit --omit=dev` report `0` vulnerabilities (Fix 07 verified, 128 passed / 3 skipped).
 - [x] WebSocket connection implemented.
 - [x] Automatic reconnection implemented.
 - [x] Missed-ball recovery implemented.
@@ -82,3 +103,13 @@
 - [x] Architecture documented.
 - [x] Deployment instructions documented.
 - [x] Known limitations documented.
+- [x] Bounded `since=0` replay (`cycle_number` scoped): `GET /api/matches/demo/balls?since=0` responds in `<1s` (`862 ms`, `146` current-cycle balls) instead of timing out across 45k+ rows.
+- [x] Selective Gemini commentary strategy: `GEMINI_COMMENTARY_MODE=selective`, `GEMINI_COMMENTARY_MIN_INTERVAL_MS=12000`, `4s` wicket bypass floor, synchronous slot reservation, active-viewer gate (`wsHub.getClientCount > 0`), and `gemini-3.1-flash-lite` default in `env.ts` & `render.yaml`.
+- [x] G1 — Multi-instance WebSocket pub/sub hub (`apps/api/src/ws/pubsub.ts` with `ioredis` when `REDIS_URL` is configured, single-instance fallback when unset, tested in `wsHubPubSub.test.ts`).
+- [x] G2 — AI innings summary `provider` badge (`AI` / `Fallback`) propagated through `summary` WS event, `matchService.ts`, and `BallFeed.tsx`.
+- [x] Bonus — Offline PWA scorecard (`manifest.json`, `icon.svg`, `sw.js`, `localStorage` cached scorecard fallback & offline banner).
+- [x] Bonus — Opt-in browser wicket notifications (`useWicketNotifications.ts`, header bell toggle).
+- [x] Bonus — Voice "Ask the Match" (`SpeechRecognition` microphone button in `AskMatchPanel.tsx`).
+- [x] Full verification passed: `npm run build`, `npm run typecheck`, `npm audit` (`0` vulnerabilities), `19/19` test files (`137/137` tests).
+- [ ] Optional DB cleanup: remove 2 pre-Fix-05C profane chat rows in Supabase (requires explicit user approval).
+- [ ] Live Gemini quota renewal: current free-tier key returns `429 Too Many Requests` (requires user API quota/key decision).
