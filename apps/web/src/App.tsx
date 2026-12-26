@@ -19,50 +19,77 @@ import { AskMatchPanel } from './components/AskMatchPanel';
 import { AuthModal } from './components/AuthModal';
 import { useAuth } from './hooks/useAuth';
 import { useMatchRealtime } from './hooks/useMatchRealtime';
+import { useWicketNotifications } from './hooks/useWicketNotifications';
 
 const DEFAULT_MATCH_ID = 'demo';
 
 type MainTab = 'commentary' | 'scorecard' | 'ask';
-type SideTab = 'predict' | 'chat';
 type MobileTab = 'commentary' | 'scorecard' | 'predict' | 'chat' | 'ask';
 
 export function App() {
   const { token, user, login, signup, logout } = useAuth();
   const [authOpen, setAuthOpen] = useState(false);
   const [mainTab, setMainTab] = useState<MainTab>('commentary');
-  const [sideTab, setSideTab] = useState<SideTab>('predict');
   const [mobileTab, setMobileTab] = useState<MobileTab>('commentary');
+  const notifications = useWicketNotifications();
 
   const {
     scoreboard,
     balls,
     leaderboard,
+    leaderboardLoading,
+    leaderboardError,
     predictions,
     chatMessages,
     connectionState,
     lastSeq,
     loading,
     error,
+    isOfflineCached,
     lastBallFlash,
+    pendingCommentarySeqs,
     refreshScoreboard,
     refreshPredictions,
     refreshLeaderboard,
-  } = useMatchRealtime({ matchId: DEFAULT_MATCH_ID, token });
+  } = useMatchRealtime({
+    matchId: DEFAULT_MATCH_ID,
+    token,
+    onWicket: notifications.notifyWicket,
+  });
 
   const handlePredictionSubmitted = () => {
     void refreshPredictions();
     void refreshLeaderboard();
   };
 
+  const compactScoreLabel =
+    scoreboard?.activeInnings
+      ? `${scoreboard.activeInnings.battingTeam === scoreboard.match.team_a ? scoreboard.match.team_a_short : scoreboard.match.team_b_short} ${scoreboard.activeInnings.totalRuns}/${scoreboard.activeInnings.wickets} (${scoreboard.activeInnings.overs})`
+      : null;
+
   return (
     <div className="min-h-screen bg-pitch-950 text-zinc-100">
       <MatchHeader
         connectionState={connectionState}
         lastSeq={lastSeq}
+        isDemo={scoreboard?.match.is_demo ?? true}
         user={user}
+        notificationsSupported={notifications.supported}
+        notificationsEnabled={notifications.enabled}
+        notificationPermission={notifications.permission}
+        onToggleNotifications={() => void notifications.toggle()}
         onOpenAuth={() => setAuthOpen(true)}
         onLogout={logout}
       />
+
+      {isOfflineCached && (
+        <div
+          role="status"
+          className="border-b border-amber-700/60 bg-amber-950/60 px-3 py-1.5 text-center text-[11px] font-medium text-amber-200"
+        >
+          Offline mode — displaying your last saved scorecard snapshot. Reconnecting automatically…
+        </div>
+      )}
 
       {loading ? (
         <main className="mx-auto flex max-w-7xl flex-col items-center justify-center px-4 py-24 text-center">
@@ -71,14 +98,14 @@ export function App() {
         </main>
       ) : error && !scoreboard ? (
         <main className="mx-auto max-w-xl px-4 py-16">
-          <div role="alert" className="rounded-lg border border-red-800/70 bg-red-950/40 p-6 text-center">
+          <div role="alert" className="border-y border-red-800/70 bg-red-950/40 p-6 text-center">
             <AlertCircle className="mx-auto h-7 w-7 text-red-400" aria-hidden="true" />
             <h2 className="mt-3 text-base font-bold text-white">Unable to connect to match feed</h2>
             <p className="mt-1 text-xs text-red-200/90">{error}</p>
             <button
               type="button"
               onClick={() => void refreshScoreboard()}
-              className="mt-4 rounded-md bg-turf-600 px-4 py-2 text-xs font-semibold text-white hover:bg-turf-500 focus:outline-none focus:ring-2 focus:ring-turf-400"
+              className="mt-4 rounded bg-turf-600 px-4 py-2 text-xs font-semibold text-white hover:bg-turf-500 focus:outline-none focus:ring-2 focus:ring-turf-400"
             >
               Retry
             </button>
@@ -86,48 +113,35 @@ export function App() {
         </main>
       ) : scoreboard ? (
         <>
-          <ScoreboardBanner scoreboard={scoreboard} lastBallFlash={lastBallFlash} />
+          {/* Mobile dedicated full-height Chat destination */}
+          {mobileTab === 'chat' && (
+            <div className="lg:hidden">
+              <FanChatPanel
+                matchId={DEFAULT_MATCH_ID}
+                messages={chatMessages}
+                user={user}
+                token={token}
+                connectionState={connectionState}
+                variant="mobile-full"
+                compactScoreLabel={compactScoreLabel}
+                onOpenAuth={() => setAuthOpen(true)}
+              />
+            </div>
+          )}
 
-          {/* Mobile Tab Bar */}
-          <nav
-            aria-label="Match sections"
-            className="sticky top-14 z-20 flex overflow-x-auto border-b border-pitch-800 bg-pitch-950/95 px-2 backdrop-blur-md lg:hidden"
+          {/* Desktop viewport-locked split shell + Mobile stacked flow */}
+          <div
+            className={`mx-auto max-w-7xl lg:relative lg:grid lg:h-[calc(100dvh-57px)] lg:grid-cols-12 lg:overflow-hidden ${
+              mobileTab === 'chat' ? 'hidden lg:grid' : 'block'
+            }`}
           >
-            {(
-              [
-                { id: 'commentary', label: 'Live', icon: Radio },
-                { id: 'scorecard', label: 'Scorecard', icon: ClipboardList },
-                { id: 'predict', label: 'Predict', icon: Target },
-                { id: 'chat', label: 'Chat', icon: MessageSquare },
-                { id: 'ask', label: 'Ask AI', icon: Sparkles },
-              ] as const
-            ).map(({ id, label, icon: Icon }) => {
-              const active = mobileTab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setMobileTab(id)}
-                  className={`flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
-                    active
-                      ? 'border-turf-400 text-turf-400'
-                      : 'border-transparent text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </nav>
+            {/* Primary Column: Scoreboard + Commentary / Scorecard / Ask (independently scrollable on desktop) */}
+            <div className="lg:relative lg:col-span-8 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto lg:overscroll-contain">
+              <ScoreboardBanner scoreboard={scoreboard} lastBallFlash={lastBallFlash} />
 
-          {/* Desktop 2-Column Layout + Mobile Active View */}
-          <main className="mx-auto max-w-7xl px-4 py-5">
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              {/* Primary Column */}
-              <div className="lg:col-span-8">
+              <main className="px-3 pb-20 pt-3 sm:px-4 lg:flex-1 lg:pb-6 lg:pt-3">
                 {/* Desktop Primary Tabs */}
-                <div className="mb-4 hidden items-center gap-1 border-b border-pitch-800 lg:flex" role="tablist">
+                <div className="mb-3 hidden items-center gap-1 border-b border-white/10 lg:flex" role="tablist">
                   {(
                     [
                       { id: 'commentary', label: 'Ball-by-Ball Commentary', icon: Radio },
@@ -143,7 +157,7 @@ export function App() {
                         role="tab"
                         aria-selected={active}
                         onClick={() => setMainTab(id)}
-                        className={`flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-semibold transition ${
+                        className={`flex items-center gap-1.5 border-b-2 px-3.5 py-2 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-inset focus:ring-turf-500 ${
                           active
                             ? 'border-turf-400 text-white'
                             : 'border-transparent text-zinc-400 hover:text-zinc-200'
@@ -156,24 +170,34 @@ export function App() {
                   })}
                 </div>
 
-                {/* Desktop View */}
+                {/* Desktop Primary View */}
                 <div className="hidden lg:block">
                   {mainTab === 'commentary' && (
-                    <BallFeed balls={balls} innings={scoreboard.innings} />
+                    <BallFeed
+                      balls={balls}
+                      innings={scoreboard.innings}
+                      match={scoreboard.match}
+                      pendingCommentarySeqs={pendingCommentarySeqs}
+                    />
                   )}
                   {mainTab === 'scorecard' && (
-                    <ScorecardView innings={scoreboard.innings} />
+                    <ScorecardView match={scoreboard.match} innings={scoreboard.innings} />
                   )}
                   {mainTab === 'ask' && <AskMatchPanel matchId={DEFAULT_MATCH_ID} />}
                 </div>
 
-                {/* Mobile View */}
+                {/* Mobile Active View (excluding dedicated Chat above) */}
                 <div className="lg:hidden">
                   {mobileTab === 'commentary' && (
-                    <BallFeed balls={balls} innings={scoreboard.innings} />
+                    <BallFeed
+                      balls={balls}
+                      innings={scoreboard.innings}
+                      match={scoreboard.match}
+                      pendingCommentarySeqs={pendingCommentarySeqs}
+                    />
                   )}
                   {mobileTab === 'scorecard' && (
-                    <ScorecardView innings={scoreboard.innings} />
+                    <ScorecardView match={scoreboard.match} innings={scoreboard.innings} />
                   )}
                   {mobileTab === 'predict' && (
                     <div className="space-y-4">
@@ -186,76 +210,93 @@ export function App() {
                         onOpenAuth={() => setAuthOpen(true)}
                         onSubmitted={handlePredictionSubmitted}
                       />
-                      <LeaderboardPanel entries={leaderboard} currentUserId={user?.id} />
+                      <LeaderboardPanel
+                        entries={leaderboard}
+                        currentUserId={user?.id}
+                        loading={leaderboardLoading}
+                        error={leaderboardError}
+                        onRetry={() => void refreshLeaderboard()}
+                      />
                     </div>
-                  )}
-                  {mobileTab === 'chat' && (
-                    <FanChatPanel
-                      matchId={DEFAULT_MATCH_ID}
-                      messages={chatMessages}
-                      user={user}
-                      token={token}
-                      onOpenAuth={() => setAuthOpen(true)}
-                    />
                   )}
                   {mobileTab === 'ask' && <AskMatchPanel matchId={DEFAULT_MATCH_ID} />}
                 </div>
-              </div>
-
-              {/* Desktop Sidebar: Predictions / Leaderboard / Chat */}
-              <aside className="hidden space-y-4 lg:col-span-4 lg:block">
-                <div className="grid grid-cols-2 rounded-lg border border-pitch-800 bg-pitch-900 p-1 text-xs font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setSideTab('predict')}
-                    className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 transition ${
-                      sideTab === 'predict'
-                        ? 'bg-pitch-800 text-white'
-                        : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    <Target className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Predictions</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSideTab('chat')}
-                    className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 transition ${
-                      sideTab === 'chat'
-                        ? 'bg-pitch-800 text-white'
-                        : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Fan Chat</span>
-                  </button>
-                </div>
-
-                {sideTab === 'predict' ? (
-                  <>
-                    <PredictionPanel
-                      matchId={DEFAULT_MATCH_ID}
-                      scoreboard={scoreboard}
-                      predictions={predictions}
-                      user={user}
-                      token={token}
-                      onOpenAuth={() => setAuthOpen(true)}
-                      onSubmitted={handlePredictionSubmitted}
-                    />
-                    <LeaderboardPanel entries={leaderboard} currentUserId={user?.id} />
-                  </>
-                ) : (
-                  <FanChatPanel
-                    matchId={DEFAULT_MATCH_ID}
-                    messages={chatMessages}
-                    user={user}
-                    token={token}
-                    onOpenAuth={() => setAuthOpen(true)}
-                  />
-                )}
-              </aside>
+              </main>
             </div>
-          </main>
+
+            {/* Desktop Persistent Viewport-Height Engagement Rail: Predictions + Leaderboard + Live Fan Chat */}
+            <aside
+              aria-label="Predictions, leaderboard, and live fan chat"
+              className="hidden lg:col-span-4 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-hidden lg:border-l lg:border-white/10 lg:bg-pitch-950/60"
+            >
+              <div className="shrink-0">
+                <PredictionPanel
+                  matchId={DEFAULT_MATCH_ID}
+                  scoreboard={scoreboard}
+                  predictions={predictions}
+                  user={user}
+                  token={token}
+                  onOpenAuth={() => setAuthOpen(true)}
+                  onSubmitted={handlePredictionSubmitted}
+                />
+              </div>
+              <div className="shrink-0">
+                <LeaderboardPanel
+                  entries={leaderboard}
+                  currentUserId={user?.id}
+                  loading={leaderboardLoading}
+                  error={leaderboardError}
+                  onRetry={() => void refreshLeaderboard()}
+                />
+              </div>
+              <FanChatPanel
+                matchId={DEFAULT_MATCH_ID}
+                messages={chatMessages}
+                user={user}
+                token={token}
+                connectionState={connectionState}
+                variant="sidebar"
+                onOpenAuth={() => setAuthOpen(true)}
+              />
+            </aside>
+          </div>
+
+          {/* Single Mobile Bottom Navigation Bar (zero duplicate navs, safe-area inset respected) */}
+          <nav
+            role="tablist"
+            aria-label="Match sections"
+            className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-white/10 bg-pitch-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+          >
+            {(
+              [
+                { id: 'commentary', label: 'Live', ariaLabel: 'Live commentary', icon: Radio },
+                { id: 'scorecard', label: 'Card', ariaLabel: 'Scorecard', icon: ClipboardList },
+                { id: 'predict', label: 'Play', ariaLabel: 'Predictions and leaderboard', icon: Target },
+                { id: 'chat', label: 'Chat', ariaLabel: 'Fan chat', icon: MessageSquare },
+                { id: 'ask', label: 'Ask', ariaLabel: 'Ask the Match', icon: Sparkles },
+              ] as const
+            ).map(({ id, label, ariaLabel, icon: Icon }) => {
+              const active = mobileTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-label={ariaLabel}
+                  onClick={() => setMobileTab(id)}
+                  className={`flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 border-t-2 text-[11px] font-semibold transition focus:outline-none focus:ring-2 focus:ring-inset focus:ring-turf-500 ${
+                    active
+                      ? 'border-turf-400 text-turf-400'
+                      : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
+          </nav>
         </>
       ) : null}
 
