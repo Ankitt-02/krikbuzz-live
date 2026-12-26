@@ -1,10 +1,12 @@
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { getEnv } from '../src/config/env';
 import { getSupabase } from '../src/config/supabase';
+import { setGeminiClientForTesting } from '../src/services/aiService';
 import { chatRateLimiter } from '../src/services/chatService';
 import { bootstrapAdminIfConfigured } from '../src/services/authService';
+import { createGeminiClient } from '../src/services/geminiClient';
 
 const env = getEnv();
 const hasSupabase = Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
@@ -90,15 +92,23 @@ describe.skipIf(!hasSupabase)('API contract & Supabase integration', () => {
     }
   });
 
-  it('GET /api/matches and GET /api/matches/demo/balls?since=0 return expected contract', async () => {
+  it('GET /api/matches and GET /api/matches/demo/balls?since=<seq> return expected contract', async () => {
     const matchesRes = await request(app).get('/api/matches');
     expect(matchesRes.status).toBe(200);
     expect(Array.isArray(matchesRes.body.matches)).toBe(true);
-    expect(matchesRes.body.matches.some((m: { match: { id: string } }) => m.match.id === 'demo')).toBe(true);
+    const demo = matchesRes.body.matches.find((m: { match: { id: string; last_seq: number } }) => m.match.id === 'demo');
+    expect(demo).toBeDefined();
 
-    const ballsRes = await request(app).get('/api/matches/demo/balls?since=0');
+    // Verify recent slice contract without pulling 30k+ multi-day demo rows on every test run
+    const since = Math.max(0, (demo.match.last_seq as number) - 25);
+    const ballsRes = await request(app).get(`/api/matches/demo/balls?since=${since}`);
     expect(ballsRes.status).toBe(200);
     expect(Array.isArray(ballsRes.body.balls)).toBe(true);
+    const returned = ballsRes.body.balls as Array<{ seq: number }>;
+    for (let i = 0; i < returned.length; i++) {
+      expect(returned[i].seq).toBeGreaterThan(since);
+      if (i > 0) expect(returned[i].seq).toBeGreaterThan(returned[i - 1].seq);
+    }
   });
 
   it('handles prediction submission, duplicate rejection, and concurrent requests atomically', async () => {
@@ -133,31 +143,52 @@ describe.skipIf(!hasSupabase)('API contract & Supabase integration', () => {
   it('enforces chat auth, AI moderation (422), and 5 msgs / 10s rate limit (429)', async () => {
     chatRateLimiter.reset();
 
-    const unauth = await request(app).post('/api/matches/demo/chat').send({ text: 'Hello!' });
-    expect(unauth.status).toBe(401);
+    // Isolate from live Gemini latency/quota so the 10s sliding-window rate-limit test is deterministic
+    const moderationTransport = vi.fn(async () =>
+      JSON.stringify({ allowed: true, category: 'safe', reason: 'Normal cricket discussion' })
+    );
+    setGeminiClientForTesting(
+      createGeminiClient({
+        getConfig: () => ({ apiKey: 'test-key', model: 'gemini-3.1-flash-lite' }),
+        transport: moderationTransport,
+        logger: () => {},
+      })
+    );
 
-    // 1st message: abusive -> 422
-    const blocked = await request(app)
-      .post('/api/matches/demo/chat')
-      .set('Authorization', `Bearer ${fanToken}`)
-      .send({ text: 'Go die you idiot' });
-    expect(blocked.status).toBe(422);
+    try {
+      const unauth = await request(app).post('/api/matches/demo/chat').send({ text: 'Hello!' });
+      expect(unauth.status).toBe(401);
+      expect(moderationTransport).not.toHaveBeenCalled();
 
-    // Reset limiter to test exact 5 allowed / 6th rate-limited
-    chatRateLimiter.reset();
-    for (let i = 1; i <= 5; i++) {
-      const ok = await request(app)
+      // 1st message: abusive -> deterministic hard-block 422 before calling Gemini
+      const blocked = await request(app)
         .post('/api/matches/demo/chat')
         .set('Authorization', `Bearer ${fanToken}`)
-        .send({ text: `Great shot number ${i}!` });
-      expect(ok.status).toBe(201);
-    }
+        .send({ text: 'Go die you idiot' });
+      expect(blocked.status).toBe(422);
+      expect(moderationTransport).not.toHaveBeenCalled();
 
-    const limited = await request(app)
-      .post('/api/matches/demo/chat')
-      .set('Authorization', `Bearer ${fanToken}`)
-      .send({ text: 'One too many!' });
-    expect(limited.status).toBe(429);
+      // Reset limiter to test exact 5 allowed / 6th rate-limited before moderation provider call
+      chatRateLimiter.reset();
+      for (let i = 1; i <= 5; i++) {
+        const ok = await request(app)
+          .post('/api/matches/demo/chat')
+          .set('Authorization', `Bearer ${fanToken}`)
+          .send({ text: `Great shot number ${i}!` });
+        expect(ok.status).toBe(201);
+      }
+      expect(moderationTransport).toHaveBeenCalledTimes(5);
+
+      const limited = await request(app)
+        .post('/api/matches/demo/chat')
+        .set('Authorization', `Bearer ${fanToken}`)
+        .send({ text: 'One too many!' });
+      expect(limited.status).toBe(429);
+      // Rate-limit rejection must happen BEFORE any moderation provider call
+      expect(moderationTransport).toHaveBeenCalledTimes(5);
+    } finally {
+      setGeminiClientForTesting(null);
+    }
   });
 
   it('POST /api/matches/demo/ask returns grounded refusal for unsupported questions', async () => {

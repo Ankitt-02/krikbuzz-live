@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildMatchScoreboard, type BallRecord, type MatchRecord } from '@krikbuzz/shared';
 import {
   areNumbersGrounded,
   generateBallCommentary,
   moderateChatMessage,
+  setGeminiClientForTesting,
 } from '../src/services/aiService';
+import { createGeminiClient } from '../src/services/geminiClient';
 import { buildAnswerPlan } from '../src/services/askService';
 
 const baseMatch: MatchRecord = {
@@ -38,6 +40,19 @@ const sampleBalls: BallRecord[] = [
 ];
 
 describe('AI moderation and commentary', () => {
+  beforeEach(() => {
+    setGeminiClientForTesting(
+      createGeminiClient({
+        getConfig: () => ({ apiKey: '', model: 'gemini-3.1-flash-lite' }),
+        logger: () => {},
+      })
+    );
+  });
+
+  afterEach(() => {
+    setGeminiClientForTesting(null);
+  });
+
   it('blocks abusive and hateful messages while allowing normal cricket banter', async () => {
     const blocked1 = await moderateChatMessage('Go die, you idiot fan');
     expect(blocked1.allowed).toBe(false);
@@ -53,16 +68,11 @@ describe('AI moderation and commentary', () => {
   });
 
   it('generates concise fallback commentary when AI key is not set', async () => {
-    const prevKey = process.env.GEMINI_API_KEY;
-    delete process.env.GEMINI_API_KEY;
-    try {
-      const c = await generateBallCommentary(sampleBalls[1]);
-      expect(c.text).toContain('R. Sharma');
-      expect(c.text).toContain('M. Siraj');
-      expect(c.text.length).toBeGreaterThan(10);
-    } finally {
-      if (prevKey) process.env.GEMINI_API_KEY = prevKey;
-    }
+    const c = await generateBallCommentary(sampleBalls[1]);
+    expect(c.provider).toBe('fallback');
+    expect(c.text).toContain('R. Sharma');
+    expect(c.text).toContain('M. Siraj');
+    expect(c.text.length).toBeGreaterThan(10);
   });
 });
 
