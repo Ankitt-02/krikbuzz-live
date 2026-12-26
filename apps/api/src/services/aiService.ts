@@ -145,10 +145,6 @@ export function setModerationLoggerForTesting(
     });
 }
 
-export function getGeminiCircuitState() {
-  return activeClient.getCircuitState();
-}
-
 function pickTemplate(templates: readonly string[], seed: number, offset = 0): string {
   const index = Math.abs(Math.trunc(seed) + offset) % templates.length;
   return templates[index];
@@ -592,7 +588,7 @@ export async function phraseGroundedAnswer(
   }
 }
 
-export function extractNumbers(text: string): string[] {
+function extractNumbers(text: string): string[] {
   return text.match(/\d+(?:\.\d+)?/g) ?? [];
 }
 
@@ -855,9 +851,4 @@ export async function generateInningsSummaryWithMeta(
   } catch {
     return { lines: fallback, provider: 'fallback' };
   }
-}
-
-export async function generateInningsSummary(innings: InningsScoreboard): Promise<string[]> {
-  const result = await generateInningsSummaryWithMeta(innings);
-  return result.lines;
 }

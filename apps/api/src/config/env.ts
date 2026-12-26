@@ -45,10 +45,6 @@ export function getEnv(): EnvConfig {
   return cachedEnv;
 }
 
-export function resetEnvCache(): void {
-  cachedEnv = null;
-}
-
 export function getAllowedOrigins(): string[] {
   return getEnv()
     .CORS_ORIGIN.split(',')

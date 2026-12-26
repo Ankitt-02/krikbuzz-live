@@ -11,7 +11,7 @@ import type {
 const rawApiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim() ?? '';
 const rawWsUrl = (import.meta.env.VITE_WS_URL as string | undefined)?.trim() ?? '';
 
-export const API_BASE_URL = rawApiUrl.replace(/\/+$/, '');
+const API_BASE_URL = rawApiUrl.replace(/\/+$/, '');
 
 export function buildWsUrl(matchId: string, sinceSeq: number, token?: string | null): string {
   let base: string;

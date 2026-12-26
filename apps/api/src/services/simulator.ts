@@ -3,6 +3,7 @@ import {
   advanceFreeHitState,
   buildInningsScoreboard,
   calculateRunRate,
+  getBattingPhaseForOver,
   getBucketForRuns,
   isDismissalAllowedOnFreeHit,
   type BallRecord,
@@ -175,7 +176,7 @@ export function selectTacticalBowler(input: {
   });
   const pool = feasible.length > 0 ? feasible : eligible;
 
-  const phase = getBattingPhase(input.overNumber);
+  const phase = getBattingPhaseForOver(input.overNumber);
   let bestBowler = pool[0];
   let bestScore = -Infinity;
 
@@ -379,12 +380,6 @@ interface OutcomeModifiers {
   wicketMult: number;
 }
 
-export function getBattingPhase(overNumber: number): BattingPhase {
-  if (overNumber <= 6) return 'powerplay';
-  if (overNumber <= 15) return 'middle';
-  return 'death';
-}
-
 export function deriveMatchContext(input: {
   innings: 1 | 2;
   over: number;
@@ -421,7 +416,7 @@ export function deriveMatchContext(input: {
     runsRequired,
     ballsRemaining,
     requiredRunRate,
-    phase: getBattingPhase(input.over),
+    phase: getBattingPhaseForOver(input.over),
     status: input.status,
   };
 }
