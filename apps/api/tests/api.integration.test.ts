@@ -114,7 +114,9 @@ describe.skipIf(!hasSupabase)('API contract & Supabase integration', () => {
   it('handles prediction submission, duplicate rejection, and concurrent requests atomically', async () => {
     const matchRes = await request(app).get('/api/matches/demo');
     const innings = matchRes.body.match.current_innings as number;
-    const openOver = (matchRes.body.nextOpenOver ?? 20) as number;
+    const rawOpen = (matchRes.body.nextOpenOver ?? 20) as number;
+    // Pick one over ahead when possible so the live 2.5s simulator cannot lock the target mid-request
+    const openOver = rawOpen < 20 ? rawOpen + 1 : rawOpen;
 
     // Fire 3 concurrent identical requests; exactly ONE must succeed (201), others must fail (409)
     const results = await Promise.all([

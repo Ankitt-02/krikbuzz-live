@@ -1,0 +1,27 @@
+# Secrets & local env files (never copy into Docker image or build context)
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+
+# Dependencies & build artifacts
+node_modules
+**/node_modules
+dist
+**/dist
+*.tsbuildinfo
+
+# Version control & metadata
+.git
+.gitignore
+*.log
+
+# Non-API assets
+apps/web
+apps/api/tests
+docs
+supabase
+README.md
+PROJECT_PROGRESS.md
+render.yaml

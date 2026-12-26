@@ -25,5 +25,8 @@ RUN npm install --workspace=@krikbuzz/shared --workspace=@krikbuzz/api --include
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 
+RUN chown -R node:node /app
+USER node
+
 EXPOSE 4000
 CMD ["node", "apps/api/dist/server.js"]
