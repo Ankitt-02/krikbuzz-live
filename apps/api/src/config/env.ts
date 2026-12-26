@@ -16,7 +16,10 @@ const envSchema = z.object({
   ADMIN_PASSWORD: z.string().min(8).optional(),
   ADMIN_NAME: z.string().default('Match Admin'),
   GEMINI_API_KEY: z.string().optional(),
-  GEMINI_MODEL: z.string().default('gemini-2.0-flash'),
+  GEMINI_MODEL: z.string().default('gemini-3.1-flash-lite'),
+  GEMINI_COMMENTARY_MODE: z.enum(['selective', 'all', 'off']).default('selective'),
+  GEMINI_COMMENTARY_MIN_INTERVAL_MS: z.coerce.number().int().min(0).max(300_000).default(12000),
+  REDIS_URL: z.string().url().optional(),
   SIMULATOR_ENABLED: z
     .string()
     .default('true')

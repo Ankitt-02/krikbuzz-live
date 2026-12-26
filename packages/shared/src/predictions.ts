@@ -34,3 +34,22 @@ export function getNextOpenOver(
     currentOverStarted,
   };
 }
+
+/**
+ * Formats a 1-based over number as its cricket completed-over range,
+ * e.g. Over 5 -> "4.0–4.6".
+ */
+export function formatOverRange(overNumber: number): string {
+  const completed = Math.max(0, overNumber - 1);
+  return `${completed}.0–${completed}.6`;
+}
+
+/**
+ * Maps backend-awarded prediction points (10 / 3 / 0) to a concise outcome label
+ * without duplicating scoring rules in the frontend.
+ */
+export function getPredictionOutcomeLabel(points: number): 'Correct' | 'Adjacent' | 'Incorrect' {
+  if (points === 10) return 'Correct';
+  if (points === 3) return 'Adjacent';
+  return 'Incorrect';
+}

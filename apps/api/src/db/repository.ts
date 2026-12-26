@@ -132,6 +132,65 @@ export async function updateMatchSimulatorFlag(matchId: string, enabled: boolean
   if (error) throw new AppError(500, `Database error: ${error.message}`, 'DB_ERROR');
 }
 
+export async function updateMatchStatus(matchId: string, status: MatchRecord['status']): Promise<void> {
+  const { error } = await getSupabase()
+    .from('matches')
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq('id', matchId);
+  if (error) throw new AppError(500, `Database error: ${error.message}`, 'DB_ERROR');
+}
+
+/**
+ * Atomically advances a completed demo match to the next cycle ONLY if it is
+ * still on `expectedCycle` and in `completed` status. Prevents duplicate empty
+ * cycles if two ticks or processes race right after match completion.
+ * Preserves monotonically increasing `last_seq` and all leaderboard records.
+ */
+export async function advanceDemoCycleIfCompleted(
+  matchId: string,
+  expectedCycle: number,
+  teamA: string,
+  teamB: string
+): Promise<MatchRecord | null> {
+  const nextCycle = expectedCycle + 1;
+  const { data, error } = await getSupabase()
+    .from('matches')
+    .update({
+      cycle_number: nextCycle,
+      current_innings: 1,
+      status: 'live',
+      winner_text: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', matchId)
+    .eq('cycle_number', expectedCycle)
+    .eq('status', 'completed')
+    .eq('is_demo', true)
+    .select('*')
+    .maybeSingle();
+
+  if (error) {
+    throw new AppError(500, `Failed to advance match cycle: ${error.message}`, 'DB_ERROR');
+  }
+  if (!data) return null;
+
+  await getSupabase()
+    .from('innings')
+    .upsert(
+      {
+        match_id: matchId,
+        cycle_number: nextCycle,
+        innings_number: 1,
+        batting_team: teamA,
+        bowling_team: teamB,
+        status: 'in_progress',
+      },
+      { onConflict: 'match_id,cycle_number,innings_number', ignoreDuplicates: true }
+    );
+
+  return data as MatchRecord;
+}
+
 export async function getInningsForCycle(matchId: string, cycleNumber: number): Promise<InningsRecord[]> {
   const { data, error } = await getSupabase()
     .from('innings')
@@ -175,69 +234,107 @@ export async function getBallsForCycle(matchId: string, cycleNumber: number): Pr
   const minSeq = balls[0].seq as number;
   const { data: commentaryRows } = await getSupabase()
     .from('commentary')
-    .select('seq, text')
+    .select('seq, text, provider')
     .eq('match_id', matchId)
     .gte('seq', minSeq);
 
-  const commentaryMap = new Map<number, string>();
+  const commentaryMap = new Map<number, { text: string; provider: string | null }>();
   for (const row of commentaryRows ?? []) {
-    commentaryMap.set(row.seq as number, row.text as string);
+    commentaryMap.set(row.seq as number, {
+      text: row.text as string,
+      provider: (row.provider as string | null) ?? null,
+    });
   }
 
-  return (balls as BallRecord[]).map((ball) => ({
-    ...ball,
-    commentary: commentaryMap.get(ball.seq) ?? null,
-  }));
+  return (balls as BallRecord[]).map((ball) => {
+    const entry = commentaryMap.get(ball.seq);
+    return {
+      ...ball,
+      commentary: entry?.text ?? null,
+      commentary_provider: entry?.provider ?? null,
+    };
+  });
 }
 
-export async function getBallsSince(matchId: string, sinceSeq: number): Promise<BallRecord[]> {
-  // Fetch in pages so large histories are never truncated at PostgREST's 1000-row default limit
+export interface GetBallsSinceOptions {
+  cycleNumber?: number;
+  maxRows?: number;
+}
+
+export async function getBallsSince(
+  matchId: string,
+  sinceSeq: number,
+  options: GetBallsSinceOptions = {}
+): Promise<BallRecord[]> {
+  // Fetch balls in ascending seq order without hitting PostgREST's 1000-row cap.
+  // When sinceSeq === 0 and cycleNumber is provided, scope to the current cycle so
+  // long-running looping demo matches return fast instead of scanning 45k+ old rows.
   const pageSize = 1000;
+  const maxRows = options.maxRows ?? 2000;
+  const scopeToCycle = sinceSeq === 0 && options.cycleNumber !== undefined;
+
   const allBalls: BallRecord[] = [];
   let cursor = sinceSeq;
-
-  while (true) {
-    const { data, error } = await getSupabase()
+  while (allBalls.length < maxRows) {
+    const remaining = maxRows - allBalls.length;
+    const limit = Math.min(pageSize, remaining);
+    let query = getSupabase()
       .from('balls')
       .select('*')
       .eq('match_id', matchId)
       .gt('seq', cursor)
       .order('seq', { ascending: true })
-      .limit(pageSize);
+      .limit(limit);
 
+    if (scopeToCycle) {
+      query = query.eq('cycle_number', options.cycleNumber!);
+    }
+
+    const { data, error } = await query;
     if (error) throw new AppError(500, `Database error: ${error.message}`, 'DB_ERROR');
     const batch = (data ?? []) as BallRecord[];
     if (batch.length === 0) break;
     allBalls.push(...batch);
-    if (batch.length < pageSize) break;
+    if (batch.length < limit) break;
     cursor = batch[batch.length - 1].seq;
   }
 
   if (allBalls.length === 0) return [];
 
-  const commentaryMap = new Map<number, string>();
-  let commCursor = sinceSeq;
-  while (true) {
+  // Fetch commentary strictly for the returned seq range (avoids scanning old cycles)
+  const minSeq = allBalls[0].seq;
+  const maxSeq = allBalls[allBalls.length - 1].seq;
+  const commentaryMap = new Map<number, { text: string; provider: string | null }>();
+  let commCursor = minSeq - 1;
+  while (commCursor < maxSeq) {
     const { data: commentaryRows, error: commErr } = await getSupabase()
       .from('commentary')
-      .select('seq, text')
+      .select('seq, text, provider')
       .eq('match_id', matchId)
       .gt('seq', commCursor)
+      .lte('seq', maxSeq)
       .order('seq', { ascending: true })
       .limit(pageSize);
 
     if (commErr || !commentaryRows || commentaryRows.length === 0) break;
     for (const row of commentaryRows) {
-      commentaryMap.set(row.seq as number, row.text as string);
+      commentaryMap.set(row.seq as number, {
+        text: row.text as string,
+        provider: (row.provider as string | null) ?? null,
+      });
     }
     if (commentaryRows.length < pageSize) break;
     commCursor = commentaryRows[commentaryRows.length - 1].seq as number;
   }
 
-  return allBalls.map((ball) => ({
-    ...ball,
-    commentary: commentaryMap.get(ball.seq) ?? null,
-  }));
+  return allBalls.map((ball) => {
+    const entry = commentaryMap.get(ball.seq);
+    return {
+      ...ball,
+      commentary: entry?.text ?? null,
+      commentary_provider: entry?.provider ?? null,
+    };
+  });
 }
 
 export async function commitBallAtomic(input: CommitBallInput): Promise<CommitBallResult> {

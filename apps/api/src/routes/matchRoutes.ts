@@ -5,7 +5,7 @@ import {
   createPredictionSchema,
   simulateActionSchema,
 } from '@krikbuzz/shared';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { optionalAuth, requireAuth, requireRole } from '../middleware/auth';
 import * as matchService from '../services/matchService';
 import * as predictionService from '../services/predictionService';
 import * as chatService from '../services/chatService';
@@ -126,9 +126,23 @@ export function createMatchRouter(deps: MatchRouterDeps = {}): Router {
 
   router.post(
     '/:id/ask',
+    optionalAuth,
     asyncHandler(async (req, res) => {
       const matchId = String(req.params.id);
       const parsed = askMatchSchema.parse(req.body);
+      const rateKey = askService.buildAskRateLimitKey({
+        userId: req.user?.id,
+        ip: req.ip || req.socket.remoteAddress || 'unknown',
+      });
+      const limit = askService.checkAskRateLimit(rateKey);
+      if (!limit.allowed) {
+        res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+        throw new AppError(
+          429,
+          `Rate limit exceeded: max ${askService.ASK_RATE_LIMIT_MAX} questions per ${askService.ASK_RATE_LIMIT_WINDOW_MS / 1000} seconds. Try again in ${limit.retryAfterSeconds}s.`,
+          'RATE_LIMITED'
+        );
+      }
       const result = await askService.askMatch(matchId, parsed.question);
       res.status(200).json(result);
     })

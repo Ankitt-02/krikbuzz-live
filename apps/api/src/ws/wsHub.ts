@@ -1,8 +1,10 @@
+import { randomUUID } from 'crypto';
 import type { IncomingMessage, Server } from 'http';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { BallRecord, PublicUser, WsMessage } from '@krikbuzz/shared';
 import * as repo from '../db/repository';
 import { verifyAuthToken } from '../middleware/auth';
+import { MATCH_EVENTS_CHANNEL, type MatchPubSubAdapter } from './pubsub';
 
 interface ClientState {
   ws: WebSocket;
@@ -22,21 +24,56 @@ export interface ReplayLoader {
 
 const defaultLoader: ReplayLoader = {
   matchExists: async (matchId) => (await repo.getMatchById(matchId)) !== null,
-  getBallsSince: repo.getBallsSince,
+  getBallsSince: async (matchId, sinceSeq) => {
+    if (sinceSeq === 0) {
+      const match = await repo.getMatchById(matchId);
+      if (match) {
+        return repo.getBallsSince(matchId, 0, { cycleNumber: match.cycle_number });
+      }
+    }
+    return repo.getBallsSince(matchId, sinceSeq);
+  },
 };
+
+export interface MatchWebSocketHubOptions {
+  pubsub?: MatchPubSubAdapter;
+  instanceId?: string;
+}
 
 export class MatchWebSocketHub {
   private readonly wss: WebSocketServer;
   private readonly rooms = new Map<string, Set<ClientState>>();
   private readonly loader: ReplayLoader;
+  private readonly pubsub: MatchPubSubAdapter | null;
+  private readonly instanceId: string;
   private heartbeatTimer: NodeJS.Timeout | null = null;
 
-  constructor(server: Server, loader: ReplayLoader = defaultLoader) {
+  constructor(
+    server: Server,
+    loader: ReplayLoader = defaultLoader,
+    options: MatchWebSocketHubOptions = {}
+  ) {
     this.loader = loader;
+    this.pubsub = options.pubsub ?? null;
+    this.instanceId = options.instanceId ?? randomUUID();
     this.wss = new WebSocketServer({ server, path: '/ws' });
     this.wss.on('connection', (ws, req) => {
       void this.handleConnection(ws, req);
     });
+    if (this.pubsub) {
+      void this.pubsub
+        .subscribe(MATCH_EVENTS_CHANNEL, (envelope) => {
+          if (envelope.originId === this.instanceId) return;
+          if (envelope.kind === 'ball' && envelope.message.type === 'ball') {
+            this.deliverLocalBall(envelope.matchId, envelope.message.data);
+          } else if (envelope.kind === 'event' && envelope.message.type !== 'ball') {
+            this.deliverLocalEvent(envelope.matchId, envelope.message);
+          }
+        })
+        .catch((err) => {
+          console.warn('[ws] pubsub subscribe failed:', err instanceof Error ? err.message : err);
+        });
+    }
     this.startHeartbeat();
   }
 
@@ -198,7 +235,7 @@ export class MatchWebSocketHub {
     }
   }
 
-  public broadcastBall(matchId: string, ball: BallRecord): void {
+  private deliverLocalBall(matchId: string, ball: BallRecord): void {
     const room = this.rooms.get(matchId);
     if (!room) return;
 
@@ -225,7 +262,7 @@ export class MatchWebSocketHub {
     }
   }
 
-  public broadcastEvent(matchId: string, message: Exclude<WsMessage, { type: 'ball' }>): void {
+  private deliverLocalEvent(matchId: string, message: Exclude<WsMessage, { type: 'ball' }>): void {
     const room = this.rooms.get(matchId);
     if (!room) return;
     const serialized = JSON.stringify(message);
@@ -243,6 +280,38 @@ export class MatchWebSocketHub {
     }
   }
 
+  public broadcastBall(matchId: string, ball: BallRecord): void {
+    this.deliverLocalBall(matchId, ball);
+    if (this.pubsub) {
+      void this.pubsub
+        .publish(MATCH_EVENTS_CHANNEL, {
+          originId: this.instanceId,
+          matchId,
+          kind: 'ball',
+          message: { type: 'ball', seq: ball.seq, data: ball },
+        })
+        .catch((err) => {
+          console.warn('[ws] pubsub ball publish failed:', err instanceof Error ? err.message : err);
+        });
+    }
+  }
+
+  public broadcastEvent(matchId: string, message: Exclude<WsMessage, { type: 'ball' }>): void {
+    this.deliverLocalEvent(matchId, message);
+    if (this.pubsub) {
+      void this.pubsub
+        .publish(MATCH_EVENTS_CHANNEL, {
+          originId: this.instanceId,
+          matchId,
+          kind: 'event',
+          message,
+        })
+        .catch((err) => {
+          console.warn('[ws] pubsub event publish failed:', err instanceof Error ? err.message : err);
+        });
+    }
+  }
+
   public getClientCount(matchId?: string): number {
     if (matchId) return this.rooms.get(matchId)?.size ?? 0;
     let total = 0;
@@ -250,10 +319,13 @@ export class MatchWebSocketHub {
     return total;
   }
 
-  public close(): Promise<void> {
+  public async close(): Promise<void> {
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
+    }
+    if (this.pubsub) {
+      await this.pubsub.close().catch(() => {});
     }
     for (const room of this.rooms.values()) {
       for (const client of room) {

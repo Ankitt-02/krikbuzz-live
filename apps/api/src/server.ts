@@ -4,13 +4,18 @@ import { getEnv } from './config/env';
 import * as repo from './db/repository';
 import { bootstrapAdminIfConfigured } from './services/authService';
 import { MatchSimulator } from './services/simulator';
+import { createRedisPubSubAdapter } from './ws/pubsub';
 import { MatchWebSocketHub } from './ws/wsHub';
 
 async function main(): Promise<void> {
   const env = getEnv();
 
   const server = http.createServer();
-  const wsHub = new MatchWebSocketHub(server);
+  const pubsub = env.REDIS_URL ? createRedisPubSubAdapter(env.REDIS_URL) : undefined;
+  if (pubsub) {
+    console.log('[ws] Redis pub/sub adapter enabled for multi-instance fan-out');
+  }
+  const wsHub = new MatchWebSocketHub(server, undefined, { pubsub });
   const simulator = new MatchSimulator(wsHub);
   const app = createApp({ wsHub, simulator });
 

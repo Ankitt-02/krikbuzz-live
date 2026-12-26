@@ -13,6 +13,7 @@ export type ExtraType = 'none' | 'wide' | 'noball' | 'bye' | 'legbye';
 export type WicketType = 'bowled' | 'caught' | 'lbw' | 'run_out' | 'stumped';
 export type PredictionBucket = '0-5' | '6-10' | '11+';
 export type MatchStatus = 'upcoming' | 'live' | 'innings_break' | 'completed';
+export type BattingPhase = 'powerplay' | 'middle' | 'death';
 
 export interface MatchRecord {
   id: string;
@@ -77,6 +78,7 @@ export interface BallRecord {
   event_label: string;
   created_at: string;
   commentary?: string | null;
+  commentary_provider?: string | null;
 }
 
 export interface CommentaryRecord {
@@ -127,10 +129,15 @@ export interface InningsScoreboard {
   status: 'in_progress' | 'completed';
   batters: BatterStats[];
   bowlers: BowlerStats[];
+  currentStriker: string | null;
+  currentNonStriker: string | null;
+  isFreeHit: boolean;
+  phase: BattingPhase;
   currentOverBalls: BallRecord[];
   lastOverRuns: number | null;
   lastOverNumber: number | null;
   summary: string[] | null;
+  summaryProvider?: 'gemini' | 'fallback' | null;
 }
 
 export interface MatchScoreboard {
@@ -197,7 +204,7 @@ export type WsMessage =
   | { type: 'chat'; data: ChatMessageRecord }
   | { type: 'prediction_scored'; data: { innings: number; over_number: number; actual_runs: number; actual_bucket: PredictionBucket; count: number } }
   | { type: 'cycle_reset'; data: { cycle_number: number; match_id: string } }
-  | { type: 'summary'; data: { innings_number: number; summary: string[] } }
+  | { type: 'summary'; data: { innings_number: number; summary: string[]; provider?: 'gemini' | 'fallback' } }
   | { type: 'error'; message: string };
 
 export const signupSchema = z.object({
