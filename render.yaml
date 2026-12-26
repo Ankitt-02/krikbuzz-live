@@ -18,7 +18,7 @@ services:
       - key: SIMULATOR_INTERVAL_MS
         value: "2500"
       - key: GEMINI_MODEL
-        value: gemini-3.1-flash-lite
+        value: gemini-3.5-flash-lite
       - key: GEMINI_COMMENTARY_MODE
         value: selective
       - key: GEMINI_COMMENTARY_MIN_INTERVAL_MS

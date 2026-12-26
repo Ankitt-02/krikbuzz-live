@@ -89,7 +89,7 @@ npm run build
 | `ADMIN_EMAIL` | No | Server-side admin account email to bootstrap |
 | `ADMIN_PASSWORD` | No | Server-side admin account password to bootstrap |
 | `GEMINI_API_KEY` | No | Gemini API key (server-side only; safe fallback if omitted) |
-| `GEMINI_MODEL` | No | Gemini model name (default `gemini-3.1-flash-lite`) |
+| `GEMINI_MODEL` | No | Gemini model name (default `gemini-3.5-flash-lite`) |
 | `GEMINI_COMMENTARY_MODE` | No | Commentary generation mode: `selective` \| `all` \| `off` (default `selective`) |
 | `GEMINI_COMMENTARY_MIN_INTERVAL_MS` | No | Minimum ms between non-wicket Gemini commentary calls per match (default `12000`; wickets use a `4000` ms floor) |
 | `REDIS_URL` | No | Optional Redis connection URL enabling multi-instance WebSocket pub/sub fan-out (G1) |
