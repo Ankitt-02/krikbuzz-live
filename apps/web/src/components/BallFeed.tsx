@@ -3,6 +3,7 @@ import { Sparkles } from 'lucide-react';
 import {
   computeCompletedOverSummaries,
   getCommentaryProviderLabel,
+  getTeamShort,
   stripLeadingOverPrefix,
   type BallRecord,
   type InningsScoreboard,
@@ -32,14 +33,6 @@ function getRowAccentClass(ball: BallRecord, isLatest: boolean): string {
   if (ball.extra_type === 'wide' || ball.extra_type === 'noball') return 'border-l-2 border-l-sky-400 bg-sky-500/[0.04]';
   if (ball.extra_type === 'bye' || ball.extra_type === 'legbye') return 'border-l-2 border-l-slate-400/70';
   return isLatest ? 'border-l-2 border-l-turf-500/70 bg-white/[0.02]' : 'border-l-2 border-l-transparent';
-}
-
-function getTeamShort(teamName: string, match?: MatchRecord): string {
-  if (match) {
-    if (teamName === match.team_a) return match.team_a_short;
-    if (teamName === match.team_b) return match.team_b_short;
-  }
-  return teamName.slice(0, 3).toUpperCase();
 }
 
 function formatFallbackEventText(ball: BallRecord): string {

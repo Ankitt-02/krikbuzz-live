@@ -282,7 +282,7 @@ function shouldTripCircuit(code: GeminiErrorCode): boolean {
   );
 }
 
-export class GeminiCircuitBreaker {
+class GeminiCircuitBreaker {
   private state: CircuitState = 'CLOSED';
   private consecutiveFailures = 0;
   private openedAt: number | null = null;

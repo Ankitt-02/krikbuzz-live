@@ -218,7 +218,7 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
-export const predictionBucketSchema = z.enum(['0-5', '6-10', '11+']);
+const predictionBucketSchema = z.enum(['0-5', '6-10', '11+']);
 
 export const createPredictionSchema = z.object({
   innings: z.number().int().min(1).max(2),

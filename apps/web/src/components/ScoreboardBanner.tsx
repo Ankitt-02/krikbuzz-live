@@ -1,5 +1,10 @@
 import { Clock, MapPin, Trophy, Zap } from 'lucide-react';
-import type { BallRecord, BattingPhase, MatchScoreboard } from '@krikbuzz/shared';
+import {
+  getTeamShort,
+  type BallRecord,
+  type BattingPhase,
+  type MatchScoreboard,
+} from '@krikbuzz/shared';
 
 interface ScoreboardBannerProps {
   scoreboard: MatchScoreboard;
@@ -30,12 +35,6 @@ function getBallBadgeClass(ball: BallRecord): string {
   if (ball.extra_type !== 'none') return 'bg-slate-700 text-zinc-100 border-slate-500';
   if (ball.runs === 0) return 'bg-pitch-850 text-zinc-400 border-white/10';
   return 'bg-pitch-800 text-zinc-100 border-white/15';
-}
-
-function getTeamShort(teamName: string, match: MatchScoreboard['match']): string {
-  if (teamName === match.team_a) return match.team_a_short;
-  if (teamName === match.team_b) return match.team_b_short;
-  return teamName.slice(0, 3).toUpperCase();
 }
 
 export function ScoreboardBanner({ scoreboard, lastBallFlash }: ScoreboardBannerProps) {

@@ -16,6 +16,17 @@ export function getBattingPhaseForOver(overNumber: number): BattingPhase {
   return 'death';
 }
 
+export function getTeamShort(
+  teamName: string,
+  match?: Pick<MatchRecord, 'team_a' | 'team_b' | 'team_a_short' | 'team_b_short'>
+): string {
+  if (match) {
+    if (teamName === match.team_a) return match.team_a_short;
+    if (teamName === match.team_b) return match.team_b_short;
+  }
+  return teamName.slice(0, 3).toUpperCase();
+}
+
 export function formatOvers(legalBalls: number): string {
   const completed = Math.floor(legalBalls / 6);
   const remainder = legalBalls % 6;

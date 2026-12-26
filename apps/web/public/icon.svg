@@ -1,6 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-label="Krikbuzz Live">
-  <rect width="192" height="192" rx="36" fill="#0d1311"/>
-  <rect x="14" y="14" width="164" height="164" rx="28" fill="#16a34a"/>
-  <text x="96" y="114" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="800" font-size="76" fill="#ffffff" letter-spacing="-3">KB</text>
-  <circle cx="146" cy="48" r="10" fill="#fbbf24"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Krikbuzz Live">
+  <defs>
+    <linearGradient id="kb-bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#13251d"/>
+      <stop offset="100%" stop-color="#070c0a"/>
+    </linearGradient>
+    <linearGradient id="kb-ball" x1="48" y1="24" x2="104" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="55%" stop-color="#15803d"/>
+      <stop offset="100%" stop-color="#0f4d26"/>
+    </linearGradient>
+    <linearGradient id="kb-ring" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4ade80" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#16a34a" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="kb-trail" x1="18" y1="102" x2="72" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4ade80" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#86efac" stop-opacity="0.9"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Broadcast badge shell -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#kb-bg)" stroke="url(#kb-ring)" stroke-width="3.5"/>
+
+  <!-- Speed / live pulse arcs -->
+  <path d="M22 96C34 86 46 74 56 64" stroke="url(#kb-trail)" stroke-width="9" stroke-linecap="round"/>
+  <path d="M32 108C44 98 54 88 64 78" stroke="#22c55e" stroke-opacity="0.45" stroke-width="5" stroke-linecap="round"/>
+  <path d="M18 82C26 74 34 66 42 58" stroke="#fbbf24" stroke-opacity="0.7" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Stylized cricket ball -->
+  <circle cx="74" cy="54" r="32" fill="url(#kb-ball)"/>
+  <circle cx="74" cy="54" r="30.5" stroke="#86efac" stroke-opacity="0.35" stroke-width="2"/>
+
+  <!-- Specular highlight -->
+  <path d="M56 36C64 29 76 28 86 33" stroke="#dcfce7" stroke-opacity="0.45" stroke-width="3.5" stroke-linecap="round"/>
+
+  <!-- Iconic gold seam & stitches -->
+  <path d="M52 75C61 63 72 52 87 38" stroke="#fbbf24" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M47 68C56 56 67 45 81 31" stroke="#fef3c7" stroke-opacity="0.75" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 5"/>
+  <path d="M58 80C68 68 78 58 93 44" stroke="#fef3c7" stroke-opacity="0.75" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 5"/>
+
+  <!-- Live broadcast dot -->
+  <circle cx="101" cy="27" r="9" fill="#070c0a"/>
+  <circle cx="101" cy="27" r="5.5" fill="#ef4444"/>
 </svg>

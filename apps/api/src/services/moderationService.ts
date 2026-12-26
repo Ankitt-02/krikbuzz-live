@@ -1,4 +1,4 @@
-export const MODERATION_CATEGORIES = [
+const MODERATION_CATEGORIES = [
   'safe',
   'profanity',
   'insult',
@@ -57,7 +57,7 @@ function applyLeetMap(input: string): string {
  * Normalizes untrusted chat input for deterministic token-boundary safety checks.
  * Preserves legitimate words such as "classic", "pass", "assist", "hit", and "killer yorker".
  */
-export function normalizeForModeration(text: string): NormalizedModerationText {
+function normalizeForModeration(text: string): NormalizedModerationText {
   const rawLower = text
     .normalize('NFKC')
     // Strip zero-width, soft-hyphen, and combining diacritical marks used for obfuscation

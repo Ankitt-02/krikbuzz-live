@@ -108,7 +108,7 @@ export const BOWLING_STYLE_PROFILES: Record<BowlingStyle, BowlingStyleProfile> =
   },
 };
 
-export const TEAM_PLAYER_PROFILES: Record<string, { batters: PlayerProfile[]; bowlers: PlayerProfile[] }> = {
+const TEAM_PLAYER_PROFILES: Record<string, { batters: PlayerProfile[]; bowlers: PlayerProfile[] }> = {
   'Mumbai Mavericks': {
     batters: [
       { id: 'mum-r-sharma', name: 'R. Sharma', battingRole: 'opener', battingSkill: 0.88 },
@@ -169,14 +169,14 @@ for (const squad of Object.values(TEAM_PLAYER_PROFILES)) {
   }
 }
 
-export const DEFAULT_BATTER_PROFILE: PlayerProfile = {
+const DEFAULT_BATTER_PROFILE: PlayerProfile = {
   id: 'default-batter',
   name: 'Batter',
   battingRole: 'opener',
   battingSkill: 0.72,
 };
 
-export const DEFAULT_BOWLER_PROFILE: PlayerProfile = {
+const DEFAULT_BOWLER_PROFILE: PlayerProfile = {
   id: 'default-bowler',
   name: 'Bowler',
   battingRole: 'tailender',

@@ -55,9 +55,13 @@ export function MatchHeader({
     <header className="sticky top-0 z-30 border-b border-white/10 bg-pitch-950/95 backdrop-blur-md">
       <div className="mx-auto flex h-12 max-w-7xl items-center justify-between gap-2 px-3 sm:h-14 sm:px-4">
         <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-turf-600 text-xs font-extrabold tracking-tight text-white sm:h-8 sm:w-8 sm:text-sm">
-            KB
-          </div>
+          <img
+            src="/icon.svg"
+            alt=""
+            width={32}
+            height={32}
+            className="h-7 w-7 shrink-0 rounded-lg sm:h-8 sm:w-8"
+          />
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="truncate text-sm font-bold tracking-tight text-white sm:text-base">
               Krikbuzz <span className="text-turf-400">Live</span>
