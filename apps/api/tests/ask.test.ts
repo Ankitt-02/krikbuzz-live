@@ -282,6 +282,20 @@ describe('Ask the Match — grammar, intents, entity resolution, grounding, rate
       sampleBalls
     );
     expect(buildAnswerPlan('Who won?', missingWinner).deterministicAnswer).toBe(UNSUPPORTED_MESSAGE);
+
+    // External/historical "who won" questions must be refused instead of answering about the live match
+    expect(buildAnswerPlan('Who won the 2011 Cricket World Cup?', chaseWin).deterministicAnswer).toBe(
+      UNSUPPORTED_MESSAGE
+    );
+    expect(buildAnswerPlan('Who won IPL 2024?', chaseWin).deterministicAnswer).toBe(
+      UNSUPPORTED_MESSAGE
+    );
+    expect(buildAnswerPlan('What is the toss result?', chaseWin).deterministicAnswer).toBe(
+      UNSUPPORTED_MESSAGE
+    );
+    expect(buildAnswerPlan('What is the win probability?', chaseWin).deterministicAnswer).toBe(
+      UNSUPPORTED_MESSAGE
+    );
   });
 
   it('resolves exact full names, unique surnames, flags ambiguous surnames, and ignores unknown players', () => {

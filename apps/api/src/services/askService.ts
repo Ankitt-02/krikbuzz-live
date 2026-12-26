@@ -203,6 +203,20 @@ export function buildAnswerPlan(question: string, scoreboard: MatchScoreboard): 
     teamB: scoreboard.match.team_b,
   };
 
+  // Refuse external, historical, or unsupported questions before matching in-match intents
+  if (
+    /\b(world cup|ipl|psl|bbl|cpl|ashes|champions trophy|asia cup|olympics|career|all[- ]time|last year|yesterday|tomorrow|next year|19\d\d|20\d\d|weather|forecast|pitch report|toss|captain|coach|umpire|ticket|prize money|odds|betting|win probability)\b/.test(
+      q
+    )
+  ) {
+    return {
+      facts: { ...baseFacts },
+      deterministicAnswer: UNSUPPORTED_MESSAGE,
+      useLlm: false,
+      groundingContext,
+    };
+  }
+
   // 0. Match result / winner intent (works even when match is completed or innings break)
   if (
     /\b(who won|which team won|winner|match result|final result|was (?:it|the match) (?:a )?tied?|is (?:it|the match) (?:a )?tied?|did .+ win)\b/.test(
