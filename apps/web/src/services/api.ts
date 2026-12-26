@@ -148,6 +148,29 @@ export const api = {
       }
     );
   },
+  getPushPublicKey(matchId: string) {
+    return request<{ publicKey: string }>(
+      `/api/matches/${encodeURIComponent(matchId)}/push/public-key`
+    );
+  },
+  subscribePush(matchId: string, subscription: PushSubscriptionJSON) {
+    return request<{ subscribed: boolean; subscribers: number }>(
+      `/api/matches/${encodeURIComponent(matchId)}/push/subscribe`,
+      {
+        method: 'POST',
+        body: JSON.stringify(subscription),
+      }
+    );
+  },
+  unsubscribePush(matchId: string, endpoint: string) {
+    return request<{ unsubscribed: boolean }>(
+      `/api/matches/${encodeURIComponent(matchId)}/push/unsubscribe`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ endpoint }),
+      }
+    );
+  },
   simulate(matchId: string, action: 'start' | 'stop' | 'step' | 'reset', token: string) {
     return request<{ status: string }>(
       `/api/matches/${encodeURIComponent(matchId)}/simulate`,

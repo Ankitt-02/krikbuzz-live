@@ -31,7 +31,7 @@ export function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [mainTab, setMainTab] = useState<MainTab>('commentary');
   const [mobileTab, setMobileTab] = useState<MobileTab>('commentary');
-  const notifications = useWicketNotifications();
+  const notifications = useWicketNotifications(DEFAULT_MATCH_ID);
 
   const {
     scoreboard,

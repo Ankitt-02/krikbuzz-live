@@ -62,6 +62,7 @@ export function useMatchRealtime({ matchId, token, onWicket }: UseMatchRealtimeO
 
   const lastSeqRef = useRef<number>(0);
   const scoreboardSeqRef = useRef<number>(0);
+  const lastBgRefreshAtRef = useRef<number>(0);
   const recoveryInFlightRef = useRef<boolean>(false);
   const pendingTimersRef = useRef<Map<number, number>>(new Map());
   const wsRef = useRef<WebSocket | null>(null);
@@ -305,8 +306,12 @@ export function useMatchRealtime({ matchId, token, onWicket }: UseMatchRealtimeO
             pendingTimersRef.current.set(msg.seq, clearTimer);
           }
 
-          // Authoritative background reconciliation (stale responses are ignored)
-          void refreshScoreboard();
+          // Throttle background HTTP reconciliation to every 10s (state already updated synchronously from WS)
+          const now = Date.now();
+          if (now - lastBgRefreshAtRef.current >= 10_000) {
+            lastBgRefreshAtRef.current = now;
+            void refreshScoreboard();
+          }
           return;
         }
 

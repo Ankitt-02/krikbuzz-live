@@ -2,6 +2,9 @@
 
 Real-time cricket match centre featuring an always-live T20 demo match, monotonic ball-by-ball WebSocket streaming with missed-ball replay, over-run predictions with atomic locking and scoring, AI-moderated fan chat, async AI ball commentary, and grounded **Ask the Match** Q&A.
 
+## Live Production URL
+- **Web App:** [https://kricbuzzlive.vercel.app/](https://kricbuzzlive.vercel.app/)
+
 ## Tech Stack
 - **Frontend (`apps/web`)**: React 19, Vite, TypeScript, Tailwind CSS, Lucide React
 - **Backend (`apps/api`)**: Node.js, Express, TypeScript, Zod, `ws`
@@ -93,6 +96,9 @@ npm run build
 | `GEMINI_COMMENTARY_MODE` | No | Commentary generation mode: `selective` \| `all` \| `off` (default `selective`) |
 | `GEMINI_COMMENTARY_MIN_INTERVAL_MS` | No | Minimum ms between non-wicket Gemini commentary calls per match (default `12000`; wickets use a `4000` ms floor) |
 | `REDIS_URL` | No | Optional Redis connection URL enabling multi-instance WebSocket pub/sub fan-out (G1) |
+| `VAPID_PUBLIC_KEY` | No | Optional VAPID public key for persistent Web Push wicket notifications (auto-generated if omitted) |
+| `VAPID_PRIVATE_KEY` | No | Optional VAPID private key for persistent Web Push wicket notifications (auto-generated if omitted) |
+| `VAPID_SUBJECT` | No | VAPID contact URI (default `mailto:admin@krikbuzz.live`) |
 | `SIMULATOR_ENABLED` | No | Start demo simulator on boot (default `true`) |
 | `SIMULATOR_INTERVAL_MS` | No | Milliseconds between deliveries (default `2500`, max `3000`) |
 
@@ -106,8 +112,16 @@ npm run build
 - **G1 — Multi-instance WebSocket hub**: Set `REDIS_URL` to enable `ioredis` pub/sub fan-out across backend replicas (`apps/api/src/ws/pubsub.ts`). Runs cleanly in single-instance mode when omitted.
 - **G2 — AI innings summary**: Automatically generates 3 grounded highlights when each innings finishes, persisted to PostgreSQL and pushed over WebSocket with `AI` / `Fallback` provider labeling.
 - **Bonus — Offline PWA scorecard**: Web app manifest (`manifest.json`), service worker (`sw.js`), and cached latest scorecard snapshot in `localStorage` with an offline banner when disconnected.
-- **Bonus — Wicket notifications**: Opt-in browser Notification API bell toggle in the header that alerts on live wickets.
+- **Bonus — Wicket push notifications**: Opt-in bell toggle supporting both foreground browser `Notification` API and true background **Web Push** (`web-push` + VAPID keys + `sw.js` `push`/`notificationclick` handlers + `/api/matches/:id/push/{public-key,subscribe,unsubscribe}` with auto-pruning of expired `404`/`410` subscriptions).
 - **Bonus — Voice "Ask the Match"**: Microphone button using the Web Speech API (`SpeechRecognition`) with graceful unsupported-browser fallback.
+
+## Walkthrough Q&A Summary
+1. **How does a reconnecting fan catch up without missing a ball?**
+   The client reconnects to `/ws?matchId=<id>&since=<lastSeq>`. The hub attaches it in `syncing` mode *before* querying PostgreSQL, buffers live balls in `pendingBalls`, streams missed rows (`seq > since`) in ascending order, flushes buffered newer balls without duplicates (`ball.seq > client.lastSentSeq`), then flips to `live` mode.
+2. **How do you stop the AI from inventing stats?**
+   `Ask the Match` derives authoritative facts from PostgreSQL first; Gemini only rephrases JSON facts, and `validateAnswerGrounding()` rejects any number, player, team, dismissal, or match-result claim not present in those facts (falling back to deterministic text or refusing out-of-scope questions). Commentary passes only single-delivery JSON plus contradiction validation.
+3. **What breaks first at 100,000 fans?**
+   Single-process in-memory WS rooms, OS file-descriptor/RAM limits, per-process rate-limit/throttle/push maps, unbounded historical `balls` reads, shared Postgres read/write pressure, and Gemini free-tier RPM/RPD quotas. Scaling path: stateless WS gateway fleet behind L4/L7 LB with Redis pub/sub (`REDIS_URL` adapter built in), Redis-backed rate limits, Postgres advisory-lock leader election for the simulator, read replicas/CDN caching, and higher-quota LLM endpoints.
 
 ## Deployment
 - **Database**: Apply `supabase/migrations/20261224000001_initial_schema.sql` and `supabase/migrations/20261224000002_service_role_grants.sql` to Supabase PostgreSQL.

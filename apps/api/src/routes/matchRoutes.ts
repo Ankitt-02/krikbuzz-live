@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import {
   askMatchSchema,
   createChatSchema,
@@ -10,6 +11,7 @@ import * as matchService from '../services/matchService';
 import * as predictionService from '../services/predictionService';
 import * as chatService from '../services/chatService';
 import * as askService from '../services/askService';
+import * as pushService from '../services/pushService';
 import * as repo from '../db/repository';
 import type { MatchSimulator } from '../services/simulator';
 import type { MatchWebSocketHub } from '../ws/wsHub';
@@ -145,6 +147,45 @@ export function createMatchRouter(deps: MatchRouterDeps = {}): Router {
       }
       const result = await askService.askMatch(matchId, parsed.question);
       res.status(200).json(result);
+    })
+  );
+
+  router.get(
+    '/:id/push/public-key',
+    asyncHandler(async (_req, res) => {
+      res.status(200).json({ publicKey: pushService.getVapidPublicKey() });
+    })
+  );
+
+  router.post(
+    '/:id/push/subscribe',
+    asyncHandler(async (req, res) => {
+      const matchId = String(req.params.id);
+      const match = await repo.getMatchById(matchId);
+      if (!match) {
+        throw new AppError(404, `Match "${matchId}" not found`, 'MATCH_NOT_FOUND');
+      }
+      const schema = z.object({
+        endpoint: z.string().url().max(2048),
+        keys: z.object({
+          p256dh: z.string().min(1).max(256),
+          auth: z.string().min(1).max(256),
+        }),
+      });
+      const parsed = schema.parse(req.body);
+      const subscribers = pushService.subscribeToMatchPush(matchId, parsed);
+      res.status(201).json({ subscribed: true, subscribers });
+    })
+  );
+
+  router.post(
+    '/:id/push/unsubscribe',
+    asyncHandler(async (req, res) => {
+      const matchId = String(req.params.id);
+      const schema = z.object({ endpoint: z.string().url().max(2048) });
+      const parsed = schema.parse(req.body);
+      const removed = pushService.unsubscribeFromMatchPush(matchId, parsed.endpoint);
+      res.status(200).json({ unsubscribed: removed });
     })
   );
 

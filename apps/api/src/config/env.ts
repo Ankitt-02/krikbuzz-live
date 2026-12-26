@@ -20,6 +20,9 @@ const envSchema = z.object({
   GEMINI_COMMENTARY_MODE: z.enum(['selective', 'all', 'off']).default('selective'),
   GEMINI_COMMENTARY_MIN_INTERVAL_MS: z.coerce.number().int().min(0).max(300_000).default(12000),
   REDIS_URL: z.string().url().optional(),
+  VAPID_PUBLIC_KEY: z.string().min(1).optional(),
+  VAPID_PRIVATE_KEY: z.string().min(1).optional(),
+  VAPID_SUBJECT: z.string().default('mailto:admin@krikbuzz.live'),
   SIMULATOR_ENABLED: z
     .string()
     .default('true')

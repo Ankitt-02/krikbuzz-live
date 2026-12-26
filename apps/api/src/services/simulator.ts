@@ -13,6 +13,7 @@ import {
 } from '@krikbuzz/shared';
 import * as repo from '../db/repository';
 import { getEnv } from '../config/env';
+import { sendWicketPushNotifications } from './pushService';
 import {
   generateBallCommentary,
   generateInningsSummaryWithMeta,
@@ -1075,6 +1076,17 @@ export class MatchSimulator {
 
       // 4. Generate AI commentary asynchronously (fire-and-forget, never blocks live feed)
       void this.populateCommentaryAsync(matchId, committedBall);
+
+      // 4b. Fire background Web Push notifications for wickets (non-blocking)
+      if (committedBall.is_wicket) {
+        const updatedForPush = [...inningsBalls, committedBall];
+        const pushBoard = buildInningsScoreboard(currentInningsNum, updatedForPush, match.overs_per_innings, inningsMeta);
+        void sendWicketPushNotifications(
+          matchId,
+          committedBall,
+          `${committedBall.batting_team} ${pushBoard.totalRuns}/${pushBoard.wickets}`
+        );
+      }
 
       // 5. Optional secondary feature: async 3-highlight innings summary when innings ends
       if (lifecycle.inningsCompleted) {
